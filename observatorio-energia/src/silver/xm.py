@@ -11,11 +11,14 @@ import pandas as pd
 
 from src.quality.esquemas import (
     ESQUEMA_XM_APORTES as SCHEMA_XM_APORTES,
+    ESQUEMA_XM_APORTES_MEDIA as SCHEMA_XM_APORTES_MEDIA,
     ESQUEMA_XM_DEMANDA as SCHEMA_XM_DEMANDA,
     ESQUEMA_XM_EMBALSES as SCHEMA_XM_EMBALSES,
     ESQUEMA_XM_GENERACION_RECURSO as SCHEMA_XM_GENERACION_RECURSO,
     ESQUEMA_XM_LISTADO_RECURSOS as SCHEMA_XM_LISTADO_RECURSOS,
     ESQUEMA_XM_PRECIO_BOLSA as SCHEMA_XM_PRECIO_BOLSA,
+    ESQUEMA_XM_PRECIO_BOLSA_DIARIO as SCHEMA_XM_PRECIO_BOLSA_DIARIO,
+    ESQUEMA_XM_PRECIO_CONTRATO as SCHEMA_XM_PRECIO_CONTRATO,
 )
 from src.utils import guardar_plata, log, ruta_bronce
 
@@ -104,6 +107,20 @@ def limpiar_aportes_df(df_raw: pd.DataFrame) -> pd.DataFrame:
     return df.drop_duplicates(subset=["fecha"]).sort_values("fecha").reset_index(drop=True)
 
 
+def limpiar_diaria_positiva_df(
+    df_raw: pd.DataFrame,
+    col_salida: str,
+    min_valor: float = 0.0,
+) -> pd.DataFrame:
+    """Limpia una serie diaria de XM (Date, Value) hacia (fecha, <col_salida>) con float64 > min_valor."""
+    df = pd.DataFrame()
+    df["fecha"] = pd.to_datetime(df_raw["Date"]).astype("datetime64[ns]")
+    df[col_salida] = pd.to_numeric(df_raw["Value"], errors="coerce").astype("float64")
+    df = df.dropna(subset=["fecha", col_salida])
+    df = df[df[col_salida] > min_valor]
+    return df.drop_duplicates(subset=["fecha"]).sort_values("fecha").reset_index(drop=True)
+
+
 def limpiar_listado_recursos_df(
     df_raw: pd.DataFrame,
     codigos_generacion: set[str] | None = None,
@@ -171,15 +188,15 @@ def limpiar_listado_recursos_df(
 
 
 def limpiar() -> tuple[dict[str, pd.DataFrame], list[dict]]:
-    """Ejecuta la limpieza de las 6 tablas de XM, valida con Pandera y guarda en data/silver/."""
-    log("Limpiando XM - 6 tablas del mercado mayorista -> Capa Plata")
+    """Ejecuta la limpieza de las 9 tablas de XM, valida con Pandera y guarda en data/silver/."""
+    log("Limpiando XM - 9 tablas del mercado mayorista -> Capa Plata")
 
-    # 1. Precio de bolsa
+    # 1. Precio de bolsa horario
     raw_precio = pd.read_parquet(ruta_bronce("xm_precio_bolsa"))
     df_precio, info_precio = despivotar_horario_xm(raw_precio, "precio_bolsa_cop_kwh", incluir_recurso=False)
     df_precio = guardar_plata(df_precio, "xm_precio_bolsa", schema=SCHEMA_XM_PRECIO_BOLSA)
 
-    # 2. Demanda real
+    # 2. Demanda real horaria
     raw_demanda = pd.read_parquet(ruta_bronce("xm_demanda"))
     df_demanda, info_demanda = despivotar_horario_xm(raw_demanda, "demanda_real_kwh", incluir_recurso=False)
     df_demanda = guardar_plata(df_demanda, "xm_demanda", schema=SCHEMA_XM_DEMANDA)
@@ -189,20 +206,37 @@ def limpiar() -> tuple[dict[str, pd.DataFrame], list[dict]]:
     df_gen, info_gen = despivotar_horario_xm(raw_gen, "generacion_kwh", incluir_recurso=True)
     df_gen = guardar_plata(df_gen, "xm_generacion_recurso", schema=SCHEMA_XM_GENERACION_RECURSO)
 
-    # 4. Embalses
+    # 4. Embalses (desde 2015)
     raw_emb = pd.read_parquet(ruta_bronce("xm_embalses"))
     df_emb = limpiar_embalses_df(raw_emb)
     df_emb = guardar_plata(df_emb, "xm_embalses", schema=SCHEMA_XM_EMBALSES)
 
-    # 5. Aportes
+    # 5. Aportes (desde 2023)
     raw_apo = pd.read_parquet(ruta_bronce("xm_aportes"))
     df_apo = limpiar_aportes_df(raw_apo)
     df_apo = guardar_plata(df_apo, "xm_aportes", schema=SCHEMA_XM_APORTES)
 
-    # 6. Listado de recursos
+    # 6. Aportes media historica (desde 2023)
+    raw_apo_med = pd.read_parquet(ruta_bronce("xm_aportes_media"))
+    df_apo_med = limpiar_diaria_positiva_df(raw_apo_med, "aportes_media_kwh")
+    df_apo_med = guardar_plata(df_apo_med, "xm_aportes_media", schema=SCHEMA_XM_APORTES_MEDIA)
+
+    # 7. Precio de bolsa diario ponderado (desde 2023)
+    raw_pb_dia = pd.read_parquet(ruta_bronce("xm_precio_bolsa_diario"))
+    df_pb_dia = limpiar_diaria_positiva_df(raw_pb_dia, "precio_bolsa_cop_kwh")
+    df_pb_dia = guardar_plata(df_pb_dia, "xm_precio_bolsa_diario", schema=SCHEMA_XM_PRECIO_BOLSA_DIARIO)
+
+    # 8. Precio promedio de contratos (desde 2023; filtra lecturas anomalas < 50 COP/kWh en abr-jun 2026)
+    raw_pc_dia = pd.read_parquet(ruta_bronce("xm_precio_contrato"))
+    df_pc_dia = limpiar_diaria_positiva_df(raw_pc_dia, "precio_contrato_cop_kwh", min_valor=50.0)
+    df_pc_dia = guardar_plata(df_pc_dia, "xm_precio_contrato", schema=SCHEMA_XM_PRECIO_CONTRATO)
+
+    # 9. Listado de recursos
     raw_rec = pd.read_parquet(ruta_bronce("xm_listado_recursos"))
     df_rec, info_rec = limpiar_listado_recursos_df(raw_rec, set(df_gen["codigo_recurso"].unique()))
     df_rec = guardar_plata(df_rec, "xm_listado_recursos", schema=SCHEMA_XM_LISTADO_RECURSOS)
+
+    anomalos_contrato = len(raw_pc_dia) - len(df_pc_dia)
 
     metricas = [
         {
@@ -231,11 +265,19 @@ def limpiar() -> tuple[dict[str, pd.DataFrame], list[dict]]:
         },
         {
             "fuente": "XM",
-            "tabla": "xm_embalses / xm_aportes",
-            "problema": "Fechas y métricas hidrológicas (`PorcVoluUtilDiar` en fracción `0..1` y `AporEner`) almacenadas como texto (`str`)",
-            "regla": "Tipar `fecha` a `datetime64[ns]`, escalar `volumen_util_pct` a porcentaje `[0, 100]` (`float64`) y convertir `aportes_energia_kwh` a `float64 > 0`",
-            "antes": f"{len(raw_emb):,} + {len(raw_apo):,} filas en texto y fracción `0..1`",
-            "despues": f"{len(df_emb):,} + {len(df_apo):,} filas diarias tipadas y en escala porcentual `0..100 %`",
+            "tabla": "xm_embalses / xm_aportes / xm_aportes_media",
+            "problema": "Fechas y métricas hidrológicas (`PorcVoluUtilDiar` en fracción `0..1`, `AporEner` y `AporEnerMediHist`) almacenadas como texto (`str`)",
+            "regla": "Tipar `fecha` a `datetime64[ns]`, escalar `volumen_util_pct` a porcentaje `[0, 100]` (`float64`, 2015–2026) y convertir aportes a `float64 > 0`",
+            "antes": f"{len(raw_emb):,} + {len(raw_apo):,} + {len(raw_apo_med):,} filas en texto y fracción `0..1`",
+            "despues": f"{len(df_emb):,} + {len(df_apo):,} + {len(df_apo_med):,} filas diarias tipadas y en escala porcentual `0..100 %`",
+        },
+        {
+            "fuente": "XM",
+            "tabla": "xm_precio_bolsa_diario / xm_precio_contrato",
+            "problema": f"Series diarias de precios (`PPPrecBolsNaci` y `PrecPromCont` 2023–2026) en texto y {anomalos_contrato} lecturas anómalas `< 50 COP/kWh` (`~0.04 COP/kWh`) en contratos abr–jun 2026",
+            "regla": "Tipar `fecha` a `datetime64[ns]`, filtrar lecturas de contrato `< 50 COP/kWh` y validar rango con Pandera",
+            "antes": f"{len(raw_pb_dia):,} + {len(raw_pc_dia):,} filas ({anomalos_contrato} anómalas en contratos)",
+            "despues": f"{len(df_pb_dia):,} + {len(df_pc_dia):,} filas diarias tipadas en `float64` (0 anomalías)",
         },
         {
             "fuente": "XM",
@@ -253,6 +295,9 @@ def limpiar() -> tuple[dict[str, pd.DataFrame], list[dict]]:
         "xm_generacion_recurso": df_gen,
         "xm_embalses": df_emb,
         "xm_aportes": df_apo,
+        "xm_aportes_media": df_apo_med,
+        "xm_precio_bolsa_diario": df_pb_dia,
+        "xm_precio_contrato": df_pc_dia,
         "xm_listado_recursos": df_rec,
     }
     return tablas, metricas

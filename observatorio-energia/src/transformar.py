@@ -116,6 +116,10 @@ def main() -> None:
 
     resumen_plata()
 
+    if "--solo-plata" in sys.argv:
+        log(f"=== Transformacion Capa Plata completada sin errores en {time.time() - inicio:.1f} s ===")
+        return
+
     # 7. Construir y validar la Capa Oro (esquema estrella) con dbt build
     ejecutar_dbt_build()
     resumen_oro()

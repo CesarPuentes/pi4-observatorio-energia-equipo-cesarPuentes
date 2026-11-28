@@ -51,8 +51,20 @@ def aplanar(respuesta: dict, periodo: str) -> list:
     return filas                                   # entrega la lista de filas
 
 
-def extraer_metrica(metrica: str, entidad: str, periodo: str, nombre: str, forzar: bool) -> None:
+def extraer_metrica(
+    metrica: str,
+    entidad: str,
+    periodo: str,
+    nombre: str,
+    forzar: bool = False,
+    desde=None,
+) -> None:
     """Descarga una metrica de XM (en ventanas de 30 dias o consulta unica para lists) y la guarda en bronce."""
+    # Compatibilidad si se llama con el orden (metrica, entidad, periodo, nombre, desde, forzar) de la Clase 06
+    if not isinstance(forzar, bool) and isinstance(desde, bool):
+        desde, forzar = forzar, desde
+    fecha_desde = desde if desde is not None else config.FECHA_INICIO
+
     if ya_existe(nombre, forzar):                  # si el archivo ya esta en bronce...
         return                                     # ...termina aqui, sin descargar
     url = config.XM_URL.format(periodo=periodo)    # reemplaza {periodo} por hourly, daily o lists
@@ -64,7 +76,7 @@ def extraer_metrica(metrica: str, entidad: str, periodo: str, nombre: str, forza
         filas = aplanar(respuesta, periodo)
         log(f"   {metrica} (catalogo lists): {len(filas)} filas")
     else:
-        bloques = list(ventanas(config.FECHA_INICIO, config.FECHA_FIN, config.XM_MAX_DIAS))
+        bloques = list(ventanas(fecha_desde, config.FECHA_FIN, config.XM_MAX_DIAS))
 
         def descargar_ventana(rango):
             inicio, fin = rango
@@ -83,14 +95,21 @@ def extraer_metrica(metrica: str, entidad: str, periodo: str, nombre: str, forza
     guardar_bronce(pd.DataFrame(filas), nombre, fuente="XM", origen=f"{url} MetricId={metrica}")
 
 
+def extraer_lista(metrica: str, entidad: str, nombre: str, forzar: bool = False) -> None:
+    """Una lista de XM (por ejemplo, ListadoRecursos): una sola consulta al endpoint lists."""
+    extraer_metrica(metrica, entidad, "lists", nombre, forzar=forzar)
+
+
 def extraer(forzar: bool = False) -> None:
-    """Descarga las 6 metricas de XM definidas en config.XM_METRICAS."""
-    # forzar: bool = False -> si no se indica nada, forzar vale False (no repetir descargas).
+    """Descarga todas las metricas y listas de XM definidas en config.XM_METRICAS."""
     log("XM - API REST del mercado electrico")
-    # Cada elemento de XM_METRICAS es una tupla de 4 valores;
-    # el for la desempaca en 4 variables a la vez.
-    for metrica, entidad, periodo, nombre in config.XM_METRICAS:
-        extraer_metrica(metrica, entidad, periodo, nombre, forzar)
+    for item in config.XM_METRICAS:
+        if len(item) == 5:
+            metrica, entidad, periodo, nombre, desde = item
+            extraer_metrica(metrica, entidad, periodo, nombre, forzar=forzar, desde=desde)
+        else:
+            metrica, entidad, periodo, nombre = item
+            extraer_metrica(metrica, entidad, periodo, nombre, forzar=forzar)
 
 
 # ---------------------------------------------------------------------------

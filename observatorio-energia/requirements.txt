@@ -7,4 +7,6 @@ pandera>=0.20
 dbt-core>=1.8
 dbt-duckdb>=1.8
 pytest>=8.0
+streamlit>=1.40
+python-dotenv>=1.0
 

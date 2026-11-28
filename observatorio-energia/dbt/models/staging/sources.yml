@@ -15,8 +15,27 @@ sources:
       - name: xm_generacion_recurso
       - name: xm_embalses
       - name: xm_aportes
+      - name: xm_aportes_media
+      - name: xm_precio_bolsa_diario
+      - name: xm_precio_contrato
       - name: xm_listado_recursos
       - name: ideam_precipitacion
       - name: ideam_temperatura
       - name: noaa_oni
       - name: dane_divipola
+
+  # Fuente "bronce": referencia directa a los Parquet de data/bronze/ (compatibilidad con Clase 06)
+  - name: bronce
+    meta:
+      external_location: "data/bronze/{name}.parquet"
+    tables:
+      - name: xm_precio_bolsa
+      - name: xm_demanda
+      - name: xm_embalses
+      - name: xm_precio_bolsa_diario
+      - name: xm_precio_contrato
+      - name: xm_aportes
+      - name: xm_aportes_media
+      - name: xm_generacion_recurso
+      - name: xm_listado_recursos
+      - name: noaa_oni
