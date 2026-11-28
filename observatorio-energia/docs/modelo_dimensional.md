@@ -187,6 +187,18 @@ erDiagram
 - **Grano:** **Una fila por `fecha` (día calendario) y estación meteorológica (`codigo_estacion`) del IDEAM en Antioquia**.
 - **Justificación de diseño:** Consolida la precipitación acumulada diaria (`precipitacion_mm`) y las temperaturas diarias (`temp_media_c`, `temp_min_c`, `temp_max_c`), enlazadas con `dim_estacion`, `dim_municipio` (`municipio_id`) y `dim_fecha`.
 
+### 2.6 `fact_mercado_mensual` (141 filas | Cobertura: 2015-01 a 2026-09 — EA3 Dashboard)
+- **Grano:** **Una fila por mes calendario (`mes_id` = `AAAAMM` / `mes` = `AAAA-MM-01`)**.
+- **Justificación de diseño:** Consolida la serie histórica de 12 años de embalses (`embalses_pct`, desde 2015 para comparar El Niño 2015–2016, 2023–2024 y 2026), aportes hídricos (`aportes_pct` frente a la media histórica y `aportes_gwh_dia`), precio promedio mensual de bolsa (`PPPrecBolsNaci`) y contrato (`PrecPromCont`), e índice `oni` / `fase_enso` (NOAA).
+
+### 2.7 `fact_generacion_mensual` (165 filas | Cobertura: 2024-01 a 2026-09 — EA3 Dashboard)
+- **Grano:** **Una fila por mes calendario (`mes`) y tecnología de generación (`tipo`: `HIDRAULICA`, `TERMICA`, `SOLAR`, `COGENERADOR`, `EOLICA`)**.
+- **Justificación de diseño:** Resume los 5,93 millones de registros de `fact_generacion_recurso` en `energia_gwh` y `participacion_pct` mensual enriquecidos con `oni` y `fase_enso` para el dashboard de transición energética (Pregunta 3).
+
+### 2.8 `fact_clima_ventas_mensual` (675 filas | Cobertura: 2023-01 a 2026-09 — EA3 Pregunta Propia P6)
+- **Grano:** **Una fila por mes calendario (`mes_id`) y municipio de Antioquia atendido por EnerAndes (`municipio_id` DIVIPOLA)**.
+- **Justificación de diseño:** Integra las **5 fuentes del Observatorio** (IDEAM precipitación/temperatura, DANE DIVIPOLA, EnerAndes ventas/exposición en bolsa, XM precios de bolsa y contrato, y NOAA ONI/ENSO) para evaluar la vulnerabilidad comercial e hidroclimática municipal.
+
 ---
 
 ## 3. Matriz Bus de Integración (Kimball Bus Matrix)
@@ -198,13 +210,17 @@ erDiagram
 | `fact_generacion_recurso` | Día × Hora × Planta | — | ✅ | ✅ | — | — | ✅ | — |
 | `fact_hidrologia_diaria` | Día (Sistema) | — | ✅ | — | — | — | — | — |
 | `fact_clima_diario` | Día × Estación IDEAM | — | ✅ | — | ✅ | — | — | ✅ |
+| `fact_mercado_mensual` | Mes (Sistema, 2015–2026) | ✅ | ✅ | — | — | — | — | — |
+| `fact_generacion_mensual` | Mes × Tecnología | ✅ | ✅ | — | — | — | — | — |
+| `fact_clima_ventas_mensual` | Mes × Municipio Antioquia (5 fuentes) | ✅ | ✅ | — | ✅ | — | — | — |
 
 ---
 
 ## 4. Validación del Modelo en `dbt` (`dbt build`)
 
 Todos los modelos del esquema estrella están documentados y probados en [`dbt/models/marts/schema.yml`](../dbt/models/marts/schema.yml):
-- **`unique` y `not_null`** en las llaves primarias de las 7 dimensiones y de las tablas de hechos.
-- **`relationships` (integridad referencial)** en todas las llaves foráneas de las 5 tablas de hechos hacia sus dimensiones.
+- **`unique` y `not_null`** en las llaves primarias de las 7 dimensiones y de las 8 tablas de hechos.
+- **`relationships` (integridad referencial)** en todas las llaves foráneas hacia sus dimensiones conformadas.
 - **`accepted_values`** en dominios categóricos (`tipo_compra`, `fase_enso`).
-- Ejecución verificada con `dbt build --project-dir dbt --profiles-dir dbt`: **11 vistas staging + 12 tablas marts + 82 pruebas de datos = 105/105 PASS (`0 ERROR, 0 WARN`)**.
+- Ejecución verificada con `dbt build --project-dir dbt --profiles-dir dbt`: **19 vistas staging + 15 tablas marts + 109 pruebas de datos = 143/143 PASS (`0 ERROR, 0 WARN`)**.
+- Exportación a Parquet verificada con `python -m src.exportar_oro`: **15 archivos en `data/gold/*.parquet`** publicados como artefacto `capa-oro` en GitHub Actions.

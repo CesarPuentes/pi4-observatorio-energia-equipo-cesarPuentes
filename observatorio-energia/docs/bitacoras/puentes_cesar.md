@@ -52,3 +52,33 @@
 - **Bloqueos y cómo los resolví:**
   - *Recursos históricos en generación vs. catálogo actual (`ListadoRecursos`):* Al ejecutar la prueba `relationships` de `dbt` entre `fact_generacion_recurso` (2024–2026) y `dim_recurso` (corte octubre de 2026), aparecieron 10 códigos de plantas que generaron en 2024–2025 pero ya no figuraban en el corte actual de `ListadoRecursos`. Lo resolví en `src/silver/xm.py` incorporando esos 10 códigos como miembros históricos (`estado = 'HISTORICO'`) en `xm_listado_recursos.parquet`, preservando el 100 % de la generación histórica y cumpliendo la integridad referencial en `dbt build`.
 - **Horas dedicadas:** 18 horas
+
+---
+
+## Semana 5, 6 y 7 (9 – 29 de noviembre de 2026) — Evidencia de Aprendizaje 3 (EA3 · Entrega Final)
+
+- **Rol esta semana (rotación de roles):** **BI Analyst / Storyteller** (rol rotado frente a Data Engineer / Data Quality & Analytics Engineer en S1–S4), con apoyo transversal en CI/CD y pruebas.
+- **Qué hice:**
+  1. **Automatización del pipeline de punta a punta con GitHub Actions (`.github/workflows/pipeline.yml`, `.github/workflows/pruebas_versiones.yml`, `src/exportar_oro.py`, `src/resumen_actions.py`):**
+     - Configuré el workflow `.github/workflows/pipeline.yml` con disparadores `schedule` (`cron: "0 11 * * *"` = 6:00 a. m. hora Colombia), `workflow_dispatch` (ejecución manual) y `pull_request` hacia `main`, además de `concurrency` para cancelar ejecuciones obsoletas.
+     - Conecté todas las capas del proyecto en el runner de GitHub: extracción de las 5 fuentes (`python -m src.pipeline`), limpieza y validación Pandera de 15 esquemas (`python -m src.transformar --solo-plata`), construcción y pruebas del esquema estrella (`dbt build`, `PASS=143`), pruebas unitarias (`python -m pytest -v`, `34 passed`), exportación de las 15 tablas de la capa oro a `data/gold/*.parquet` (`python -m src.exportar_oro`), publicación de artefactos `capa-oro` y `documentacion-dbt` (`dbt docs generate --static`), y resumen automático en `GITHUB_STEP_SUMMARY` (`python -m src.resumen_actions`).
+     - Agregué el workflow matriz `.github/workflows/pruebas_versiones.yml` para validar compatibilidad en Python 3.11, 3.12 y 3.13 y publiqué la insignia (*badge*) del pipeline en `README.md`.
+  2. **Ampliación de la Capa Oro y Pruebas Automáticas (`src/config.py`, `src/extract/xm.py`, `src/silver/xm.py`, `dbt/models/`, `tests/`):**
+     - Amplié la extracción diaria de XM con historia de embalses desde `2015-01-01` (`4,291` días para comparar El Niño 2015–2016, 2023–2024 y 2026) y las series diarias desde `2023-01-01` de `PPPrecBolsNaci` (`xm_precio_bolsa_diario`), `PrecPromCont` (`xm_precio_contrato`) y `AporEnerMediHist` (`xm_aportes_media`).
+     - Detecté y filtré en `src/silver/xm.py` y `ESQUEMA_XM_PRECIO_CONTRATO` 90 lecturas anómalas `< 50 COP/kWh` (`~0.04 COP/kWh`) devueltas por XM en `PrecPromCont` durante abril–junio de 2026.
+     - Construí los 3 nuevos modelos de hechos en `dbt/models/marts/`: `fact_mercado_mensual` (141 meses, 2015–2026), `fact_generacion_mensual` (165 filas por tecnología y mes) y `fact_clima_ventas_mensual` (675 filas mes × municipio integrando las 5 fuentes para la Pregunta 6 propia).
+     - Agregué **9 pruebas nuevas** en `tests/test_exportar_oro.py` (3 pruebas) y `tests/test_dashboard.py` (6 pruebas), alcanzando **34 pruebas unitarias aprobadas (`34 passed`)** en cada ejecución de CI.
+  3. **Dashboard Interactivo en Streamlit (`dashboard/datos.py`, `dashboard/app.py`) y Reto Extra IA (`src/asistente_ia.py`):**
+     - Separé la lógica de cálculos (`dashboard/datos.py`, 100 % probada con `pytest`) de la interfaz (`dashboard/app.py`), con **5 filtros globales** (rango de años, fase ENSO, municipio, segmento y tipo de compra), **6 KPIs ejecutivos** y **6 pestañas** que responden las 6 preguntas de negocio del reto (incluida la Pregunta 6 propia que cruza clima local IDEAM + DANE DIVIPOLA + ventas EnerAndes + precios XM + NOAA ONI).
+     - Desarrollé el **Reto Extra (+0,3)** en `src/asistente_ia.py` y la Pestaña 7 del dashboard: asistente Text-to-SQL que traduce preguntas en lenguaje natural a DuckDB SQL contra la capa oro usando claves de entorno (`.env` / GitHub Secrets, nunca subidas al repo) con motor semántico local de respaldo y guardrails estrictos de solo lectura (`SELECT`/`WITH`).
+  4. **Informe Ejecutivo de Hallazgos y Documentación Final (`docs/informe_final.pdf`, `README.md`):**
+     - Redacté el informe ejecutivo `docs/informe_final.pdf` de **8 páginas** dirigido a la gerencia de EnerAndes (contexto, arquitectura Medallion y CI/CD, gobierno y calidad de datos, 6 secciones de hallazgos con gráficos y evidencia numérica, 5 recomendaciones accionables con metas cuantitativas y limitaciones).
+     - Actualicé `README.md` con todas las secciones del Anexo A (incluida rotación de roles, capturas del dashboard, hallazgos principales, declaración de uso de IA y limitaciones) y preparé la entrega con la etiqueta `final`.
+- **Qué aprendí:**
+  - Cómo orquestar un pipeline analítico completo (extracción, Pandera, dbt, pytest, exportación de artefactos Parquet y documentación estática) en un runner limpio de GitHub Actions y publicar resúmenes legibles en `GITHUB_STEP_SUMMARY`.
+  - Cómo separar la lógica analítica del dashboard (`dashboard/datos.py`) de la capa de presentación (`dashboard/app.py`) para poder probar KPIs y rezagos estadísticos con `pytest` en integración continua.
+  - Cómo estructurar recomendaciones gerenciales accionables bajo el marco *Hallazgo → Evidencia → Implicación* (*data storytelling*).
+- **Bloqueos y cómo los resolví:**
+  - *Lecturas anómalas en `PrecPromCont` de XM (abril–junio de 2026):* Al graficar el precio promedio de contrato frente al precio de bolsa, apareció una caída abrupta a `0.04 COP/kWh` durante 90 días (del 2 de abril al 30 de junio de 2026). Lo resolví agregando una regla de validez en `src/silver/xm.py` (`min_valor=50.0`) y endureciendo `ESQUEMA_XM_PRECIO_CONTRATO` en Pandera (`Check.between(50.0, 20000.0)`), evitando sesgos en los promedios mensuales y en el cálculo de sobrecostos de 2026.
+  - *Estructura de subcarpeta en GitHub Actions:* Al vivir el código Python dentro de `observatorio-energia/` en la raíz del repositorio Git, configuré `defaults.run.working-directory: observatorio-energia` y `cache-dependency-path` en `.github/workflows/pipeline.yml` para que todos los comandos (`src.pipeline`, `src.transformar`, `dbt build`, `pytest`, `src.exportar_oro`) corran exactamente igual que en local.
+- **Horas dedicadas:** 20 horas

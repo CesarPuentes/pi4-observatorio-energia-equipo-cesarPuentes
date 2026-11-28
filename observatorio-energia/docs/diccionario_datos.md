@@ -181,3 +181,54 @@
 | `temp_media_c` | `DOUBLE` | Medida | Temperatura media diaria del aire en `°C`. | `stg_ideam_temperatura.temp_media_c` |
 | `temp_min_c` | `DOUBLE` | Medida | Temperatura mínima diaria del aire en `°C`. | `stg_ideam_temperatura.temp_min_c` |
 | `temp_max_c` | `DOUBLE` | Medida | Temperatura máxima diaria del aire en `°C`. | `stg_ideam_temperatura.temp_max_c` |
+
+---
+
+### 2.6 `fact_mercado_mensual` (141 filas — Mercado eléctrico y clima mensual 2015–2026)
+
+| Columna | Tipo de dato (DuckDB) | Rol | Descripción | Origen en Capa Plata (`staging`) |
+|---|---|---|---|---|
+| `mes_id` | `INTEGER` | **PK** | Llave entera del mes (`AAAAMM`, ej. `202609`). | Derivado de `stg_hidrologia_diaria.fecha` |
+| `mes` | `DATE` | **FK** | Primer día calendario del mes (`AAAA-MM-01`, enlaza con `dim_fecha.fecha`). | `date_trunc('month', fecha)` |
+| `periodo` | `VARCHAR` | Atributo | Etiqueta mensual `AAAA-MM`. | `strftime(mes, '%Y-%m')` |
+| `embalses_pct` | `DOUBLE` | Medida | Volumen útil mensual promedio de embalses del SIN (`0..100 %`). | `stg_hidrologia_diaria.embalses_pct` |
+| `aportes_pct` | `DOUBLE` | Medida | Aportes hídricos como `%` de la media histórica (`100 = normal`). | `stg_hidrologia_diaria.aportes_pct` |
+| `aportes_gwh_dia` | `DOUBLE` | Medida | Aportes hídricos diarios promedio del mes en `GWh/día`. | `stg_hidrologia_diaria.aportes_energia_kwh / 1e6` |
+| `precio_bolsa_cop_kwh` | `DOUBLE` | Medida | Precio de bolsa diario ponderado promedio del mes (`COP/kWh`). | `stg_precios_diarios.precio_bolsa_cop_kwh` |
+| `precio_contrato_cop_kwh` | `DOUBLE` | Medida | Precio promedio mensual de contratos del SIN (`COP/kWh`, filtrado `>= 50`). | `stg_precios_diarios.precio_contrato_cop_kwh` |
+| `oni` | `DOUBLE` | Medida | Índice Oceánico El Niño (`°C`). | `stg_oni.oni` |
+| `fase_enso` | `VARCHAR` | Atributo | Fase climática oficial (`El Niño`, `La Niña`, `Neutral`). | `stg_oni.fase_enso` |
+
+---
+
+### 2.7 `fact_generacion_mensual` (165 filas — Matriz de generación mensual por tecnología)
+
+| Columna | Tipo de dato (DuckDB) | Rol | Descripción | Origen en Capa Plata (`staging`) |
+|---|---|---|---|---|
+| `generacion_mensual_id` | `VARCHAR` | **PK** | Llave única compuesta (`AAAA-MM\|TIPO`). | Derivado en `fact_generacion_mensual.sql` |
+| `mes_id` | `INTEGER` | Atributo | Identificador del mes (`AAAAMM`). | `strftime(mes, '%Y%m')` |
+| `mes` | `DATE` | **FK** | Primer día del mes (`dim_fecha.fecha`). | `stg_generacion_diaria.fecha` |
+| `tipo` | `VARCHAR` | Atributo | Tecnología (`HIDRAULICA`, `TERMICA`, `SOLAR`, `COGENERADOR`, `EOLICA`). | `stg_generacion_diaria.tipo` |
+| `energia_gwh` | `DOUBLE` | Medida | Energía total generada en el mes por esa tecnología (`GWh`). | `sum(energia_kwh) / 1e6` |
+| `participacion_pct` | `DOUBLE` | Medida | Porcentaje de participación de la tecnología en el total mensual (`0..100 %`). | Función ventana `SUM() OVER (PARTITION BY mes)` |
+| `oni` | `DOUBLE` | Medida | Índice ONI del mes (`°C`). | `stg_oni.oni` |
+| `fase_enso` | `VARCHAR` | Atributo | Fase climática ENSO del mes. | `stg_oni.fase_enso` |
+
+---
+
+### 2.8 `fact_clima_ventas_mensual` (675 filas — Pregunta Propia P6: 5 Fuentes Integradas)
+
+| Columna | Tipo de dato (DuckDB) | Rol | Descripción | Origen en Capa Oro (`marts`) |
+|---|---|---|---|---|
+| `clima_ventas_id` | `VARCHAR` | **PK** | Llave única compuesta (`mes_id\|municipio_id`). | Derivado en `fact_clima_ventas_mensual.sql` |
+| `mes_id` | `INTEGER` | **FK** | Mes de análisis (`dim_mes.mes_id`). | `fact_ventas_mensual.mes_id` |
+| `mes` | `DATE` | Atributo | Primer día del mes (`AAAA-MM-01`). | `fact_ventas_mensual.fecha` |
+| `municipio_id` / `cod_mpio` | `VARCHAR` | **FK** | Código oficial DANE DIVIPOLA (`dim_municipio.municipio_id`). | `fact_ventas_mensual.municipio_id` |
+| `municipio` | `VARCHAR` | Atributo | Nombre oficial del municipio de Antioquia. | `dim_municipio.municipio` |
+| `energia_total_gwh` | `DOUBLE` | Medida | Energía total vendida por EnerAndes en el municipio (`GWh`). | `fact_ventas_mensual.energia_kwh / 1e6` |
+| `energia_bolsa_gwh` | `DOUBLE` | Medida | Energía comprada en bolsa para ese municipio (`GWh`). | `fact_ventas_mensual` (`tipo_compra='Bolsa'`) |
+| `pct_exposicion_bolsa` | `DOUBLE` | Medida | Porcentaje de la demanda municipal expuesto a bolsa (`%`). | `100 * energia_bolsa / energia_total` |
+| `lluvia_mensual_mm` | `DOUBLE` | Medida | Precipitación acumulada mensual en estaciones IDEAM del municipio (`mm`). | `fact_clima_diario.precipitacion_mm` |
+| `temp_media_c` | `DOUBLE` | Medida | Temperatura media mensual del aire en estaciones IDEAM (`°C`). | `fact_clima_diario.temp_media_c` |
+| `sobrecosto_bolsa_millones_cop` | `DOUBLE` | Medida | Diferencial neto pagado en bolsa frente al precio de contrato XM (`MM COP`). | `fact_ventas_mensual` × `fact_mercado_mensual` |
+| `oni` / `fase_enso` | `DOUBLE` / `VARCHAR` | Atributo | Índice ONI y fase ENSO del mes. | `fact_mercado_mensual` |
