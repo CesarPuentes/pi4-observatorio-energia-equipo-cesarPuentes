@@ -10,6 +10,7 @@ Utilidades comunes a todos los extractores:
 # Primero las librerias que trae Python, luego las instaladas con pip,
 # y al final los archivos de este mismo proyecto. Es la convencion de Python.
 # ---------------------------------------------------------------------------
+import threading
 import time                                            # time.sleep(): esperar segundos
 from datetime import datetime, timedelta, timezone     # datetime: fecha y hora actual
                                                        # timedelta: sumar dias a una fecha
@@ -19,6 +20,17 @@ import pandas as pd     # pandas: tablas (DataFrame). "as pd" = nombre corto
 import requests         # requests: hacer peticiones a internet (GET, POST)
 
 from src import config  # la configuracion central de este proyecto (src/config.py)
+
+_SESION_LOCAL = threading.local()
+
+
+def _sesion_http() -> requests.Session:
+    """Devuelve una sesion HTTP reutilizable por hilo (keep-alive para evitar handshakes TLS repetidos)."""
+    sesion = getattr(_SESION_LOCAL, "session", None)
+    if sesion is None:
+        sesion = requests.Session()
+        _SESION_LOCAL.session = sesion
+    return sesion
 
 
 def log(mensaje: str) -> None:
@@ -48,7 +60,7 @@ def http_json(metodo: str, url: str, **kwargs):
     # **kwargs recibe parametros extra con nombre (json=..., params=...)
     # y los pasa tal cual a requests.
     def llamar():                                              # funcion dentro de funcion
-        r = requests.request(metodo, url, timeout=config.HTTP_TIMEOUT, **kwargs)
+        r = _sesion_http().request(metodo, url, timeout=config.HTTP_TIMEOUT, **kwargs)
         r.raise_for_status()           # convierte 4xx/5xx en excepcion
         return r.json()                # convierte el texto JSON en dict o list de Python
     return _con_reintentos(llamar, f"{metodo} {url}")
@@ -57,7 +69,7 @@ def http_json(metodo: str, url: str, **kwargs):
 def http_texto(url: str) -> str:
     """GET que devuelve texto plano, con reintentos."""
     def llamar():
-        r = requests.get(url, timeout=config.HTTP_TIMEOUT)
+        r = _sesion_http().get(url, timeout=config.HTTP_TIMEOUT)
         r.raise_for_status()
         return r.text                  # el contenido como texto
     return _con_reintentos(llamar, f"GET {url}")

@@ -65,7 +65,7 @@ XM_LISTAS = [
 IDEAM_URL = "https://www.datos.gov.co/resource/s54a-sgyg.json"              # precipitacion
 IDEAM_TEMPERATURA_URL = "https://www.datos.gov.co/resource/sbwg-7ju4.json"  # temperatura del aire
 IDEAM_DEPARTAMENTO = "ANTIOQUIA"
-IDEAM_DIAS_VENTANA = 7          # pedir de a una semana evita timeouts del servidor
+IDEAM_DIAS_VENTANA = 15         # bloques de 15 dias reducen a la mitad las consultas SoQL sin provocar timeout
 # Ampliado a minimo 1 anio (desde el 1 de enero de 2025 hasta FECHA_FIN).
 IDEAM_FECHA_INICIO = date(2025, 1, 1)
 
@@ -79,5 +79,5 @@ ENERANDES_EXCEL = DIR_INSUMOS / "ventas_enerandes_2023_2026.xlsx"
 DIVIPOLA_URL = "https://www.datos.gov.co/resource/gdxc-w37w.json"
 
 # --- Comportamiento HTTP ---------------------------------------------------
-HTTP_TIMEOUT = 120      # segundos que se espera una respuesta antes de rendirse
+HTTP_TIMEOUT = 60       # segundos que se espera una respuesta antes de reintentar
 HTTP_REINTENTOS = 4     # intentos ante fallas de red o del servidor

@@ -87,7 +87,8 @@ def extraer_metrica(
             log(f"   {metrica} {inicio} a {fin}: {len(nuevas)} filas")
             return nuevas
 
-        with ThreadPoolExecutor(max_workers=6) as pool:
+        workers = 8 if periodo == "daily" else 4
+        with ThreadPoolExecutor(max_workers=workers) as pool:
             for nuevas in pool.map(descargar_ventana, bloques):
                 filas.extend(nuevas)
     # pd.DataFrame(filas) convierte la lista de filas en una tabla de pandas,

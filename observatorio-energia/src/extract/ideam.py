@@ -84,7 +84,7 @@ def extraer_dataset(nombre: str, url: str, variable: str, forzar: bool = False) 
         log(f"   [{variable}] semana {inicio} a {fin}: {len(filas_semana)} filas")
         return filas_semana
 
-    with ThreadPoolExecutor(max_workers=6) as pool:
+    with ThreadPoolExecutor(max_workers=4) as pool:
         for filas_semana in pool.map(descargar_semana, bloques):
             filas.extend(filas_semana)
     # pd.DataFrame(filas) convierte la lista de filas en una tabla de pandas,

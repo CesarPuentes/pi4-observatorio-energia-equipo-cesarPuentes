@@ -29,8 +29,8 @@ jobs:
   pipeline:
     # runs-on: el computador donde corre. ubuntu-latest es un Linux nuevo y vacio
     runs-on: ubuntu-latest
-    # Si algo se queda pegado (una API que no responde), GitHub lo cancela a los 30 minutos
-    timeout-minutes: 30
+    # La primera ejecucion sin cache descarga ~500 ventanas de XM e IDEAM; 90 min evita cancelaciones
+    timeout-minutes: 90
     defaults:
       run:
         working-directory: observatorio-energia
@@ -52,18 +52,28 @@ jobs:
       - name: Instalar librerias
         run: pip install -r requirements.txt
 
-      # Paso 3b: cache de capa bronce para acelerar re-ejecuciones manteniendo idempotencia
-      - name: Cache de capa bronce
-        uses: actions/cache@v4
+      # Paso 3b: restaurar cache de capa bronce para acelerar re-ejecuciones manteniendo idempotencia
+      - name: Restaurar cache de capa bronce
+        id: cache-bronze
+        uses: actions/cache/restore@v4
         with:
           path: observatorio-energia/data/bronze
-          key: bronze-v3-${{ hashFiles('observatorio-energia/src/config.py', 'observatorio-energia/src/extract/**') }}
+          key: bronze-v4-${{ hashFiles('observatorio-energia/src/config.py', 'observatorio-energia/src/extract/**') }}
           restore-keys: |
-            bronze-v3-
+            bronze-v4-
 
       # Paso 4: capa bronce. Descarga XM (9 metricas), IDEAM (lluvia y temp), NOAA, EnerAndes (4 hojas) y DANE DIVIPOLA
       - name: Capa bronce (extraccion)
         run: python -m src.pipeline
+
+      # Paso 4b: guardar cache de capa bronce inmediatamente tras completar la extraccion
+      - name: Guardar cache de capa bronce
+        if: steps.cache-bronze.outputs.cache-hit != 'true'
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: observatorio-energia/data/bronze
+          key: ${{ steps.cache-bronze.outputs.cache-primary-key }}
 
       # Paso 5: capa plata. Limpia las 5 fuentes (incluidas las 4 hojas de EnerAndes), valida 15 esquemas Pandera y genera reporte_calidad.md
       - name: Capa plata (limpieza y pandera)
