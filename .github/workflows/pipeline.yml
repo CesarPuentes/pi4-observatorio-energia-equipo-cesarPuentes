@@ -1,19 +1,116 @@
+# Workflow de GitHub Actions: ejecuta el pipeline completo en una maquina de GitHub.
+# Es un archivo YAML: no se ejecuta en el computador; GitHub lo lee y sigue los pasos.
+# Cada linea es "nombre: valor"; lo que tiene 2 espacios mas pertenece a la linea de arriba.
+
+# El nombre del workflow: es el que aparece en la pestana Actions del repositorio
 name: pipeline-observatorio
 
+# on: cuando arranca el workflow (los "disparadores"). Aqui hay 3
 on:
+  # 1. schedule: arranca solo, a la hora que dice cron
   schedule:
-    - cron: "0 11 * * *"   # todos los dias a las 6:00 a. m. hora Colombia (UTC-5)
-  workflow_dispatch:        # permite ejecutarlo manualmente
+    # "0 11 * * *" = minuto 0, hora 11 UTC, todos los dias. 11:00 UTC = 6:00 a. m. en Colombia
+    - cron: "0 11 * * *"
+  # 2. workflow_dispatch: arranca a mano, con el boton "Run workflow" de la pestana Actions
+  workflow_dispatch:
+  # 3. pull_request: arranca cada vez que se abre o se actualiza un Pull Request...
+  pull_request:
+    # ...que va hacia la rama main
+    branches: [main]
 
+# concurrency: si llega una ejecucion nueva en la misma rama, cancela la anterior en curso
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+# jobs: los trabajos del workflow
 jobs:
-  etl:
+  # El unico trabajo se llama pipeline: bronce, plata, oro, pruebas y exportar
+  pipeline:
+    # runs-on: el computador donde corre. ubuntu-latest es un Linux nuevo y vacio
     runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - run: pip install -r observatorio-energia/requirements.txt
-      - name: Ejecutar pruebas unitarias (Bronce y Plata)
+    # La primera ejecucion sin cache descarga ~500 ventanas de XM e IDEAM; 90 min evita cancelaciones
+    timeout-minutes: 90
+    defaults:
+      run:
         working-directory: observatorio-energia
+    # steps: los pasos del trabajo, en orden. Cada paso empieza con "-".
+    steps:
+      # Paso 1: copiar el codigo del repositorio en el runner
+      - name: Descargar el repositorio
+        uses: actions/checkout@v4
+
+      # Paso 2: instalar Python 3.11 con cache de pip
+      - name: Instalar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: observatorio-energia/requirements.txt
+
+      # Paso 3: instalar las librerias del proyecto
+      - name: Instalar librerias
+        run: pip install -r requirements.txt
+
+      # Paso 3b: restaurar cache de capa bronce para acelerar re-ejecuciones manteniendo idempotencia
+      - name: Restaurar cache de capa bronce
+        id: cache-bronze
+        uses: actions/cache/restore@v4
+        with:
+          path: observatorio-energia/data/bronze
+          key: bronze-v4-${{ hashFiles('observatorio-energia/src/config.py', 'observatorio-energia/src/extract/**') }}
+          restore-keys: |
+            bronze-v4-
+
+      # Paso 4: capa bronce. Descarga XM (9 metricas), IDEAM (lluvia y temp), NOAA, EnerAndes (4 hojas) y DANE DIVIPOLA
+      - name: Capa bronce (extraccion)
+        run: python -m src.pipeline
+
+      # Paso 4b: guardar cache de capa bronce inmediatamente tras completar la extraccion
+      - name: Guardar cache de capa bronce
+        if: steps.cache-bronze.outputs.cache-hit != 'true'
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: observatorio-energia/data/bronze
+          key: ${{ steps.cache-bronze.outputs.cache-primary-key }}
+
+      # Paso 5: capa plata. Limpia las 5 fuentes (incluidas las 4 hojas de EnerAndes), valida 15 esquemas Pandera y genera reporte_calidad.md
+      - name: Capa plata (limpieza y pandera)
+        run: python -m src.transformar --solo-plata
+
+      # Paso 6: capa oro. Crea el esquema estrella en DuckDB (19 vistas staging + 15 tablas marts) y ejecuta las pruebas de dbt
+      - name: Capa oro (dbt build)
+        run: dbt build --project-dir dbt --profiles-dir dbt
+
+      # Paso 7: las pruebas automaticas de Python de la carpeta tests/ (EA1 + EA2 + EA3)
+      - name: Pruebas (pytest)
         run: python -m pytest -v
+
+      # Paso 8: guarda las 15 tablas de la capa oro en data/gold/*.parquet
+      - name: Exportar la capa oro
+        run: python -m src.exportar_oro
+
+      # Paso 9: publica la carpeta data/gold/ como artefacto de la ejecucion
+      - name: Publicar la capa oro
+        uses: actions/upload-artifact@v4
+        with:
+          name: capa-oro
+          path: observatorio-energia/data/gold/
+          retention-days: 7
+
+      # Paso 10: genera la documentacion estatica de dbt con el grafo de linaje
+      - name: Documentacion de dbt
+        run: dbt docs generate --static --project-dir dbt --profiles-dir dbt
+
+      # Paso 11: publica la pagina de documentacion de dbt como segundo artefacto
+      - name: Publicar la documentacion de dbt
+        uses: actions/upload-artifact@v4
+        with:
+          name: documentacion-dbt
+          path: observatorio-energia/dbt/target/static_index.html
+          retention-days: 7
+
+      # Paso 12: escribe la tabla de filas de la capa oro en GITHUB_STEP_SUMMARY
+      - name: Resumen de la capa oro
+        run: python -m src.resumen_actions

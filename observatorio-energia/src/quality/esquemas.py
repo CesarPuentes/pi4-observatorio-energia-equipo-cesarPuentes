@@ -97,7 +97,7 @@ ESQUEMA_XM_EMBALSES = pa.DataFrameSchema(
     {
         "fecha": Column(
             "datetime64[ns]",
-            [Check.ge(pd.Timestamp("2024-01-01")), Check.le(pd.Timestamp("2026-12-31"))],
+            [Check.ge(pd.Timestamp("2015-01-01")), Check.le(pd.Timestamp("2026-12-31"))],
         ),
         "volumen_util_pct": Column(float, Check.between(0.0, 100.0)),
     },
@@ -109,9 +109,45 @@ ESQUEMA_XM_APORTES = pa.DataFrameSchema(
     {
         "fecha": Column(
             "datetime64[ns]",
-            [Check.ge(pd.Timestamp("2024-01-01")), Check.le(pd.Timestamp("2026-12-31"))],
+            [Check.ge(pd.Timestamp("2023-01-01")), Check.le(pd.Timestamp("2026-12-31"))],
         ),
         "aportes_energia_kwh": Column(float, Check.gt(0.0)),
+    },
+    unique=["fecha"],
+    strict=True,
+)
+
+ESQUEMA_XM_APORTES_MEDIA = pa.DataFrameSchema(
+    {
+        "fecha": Column(
+            "datetime64[ns]",
+            [Check.ge(pd.Timestamp("2023-01-01")), Check.le(pd.Timestamp("2026-12-31"))],
+        ),
+        "aportes_media_kwh": Column(float, Check.gt(0.0)),
+    },
+    unique=["fecha"],
+    strict=True,
+)
+
+ESQUEMA_XM_PRECIO_BOLSA_DIARIO = pa.DataFrameSchema(
+    {
+        "fecha": Column(
+            "datetime64[ns]",
+            [Check.ge(pd.Timestamp("2023-01-01")), Check.le(pd.Timestamp("2026-12-31"))],
+        ),
+        "precio_bolsa_cop_kwh": Column(float, Check.between(0.0, 20000.0)),
+    },
+    unique=["fecha"],
+    strict=True,
+)
+
+ESQUEMA_XM_PRECIO_CONTRATO = pa.DataFrameSchema(
+    {
+        "fecha": Column(
+            "datetime64[ns]",
+            [Check.ge(pd.Timestamp("2023-01-01")), Check.le(pd.Timestamp("2026-12-31"))],
+        ),
+        "precio_contrato_cop_kwh": Column(float, Check.between(50.0, 20000.0)),
     },
     unique=["fecha"],
     strict=True,
@@ -243,6 +279,9 @@ SCHEMA_XM_DEMANDA = ESQUEMA_XM_DEMANDA
 SCHEMA_XM_GENERACION_RECURSO = ESQUEMA_XM_GENERACION_RECURSO
 SCHEMA_XM_EMBALSES = ESQUEMA_XM_EMBALSES
 SCHEMA_XM_APORTES = ESQUEMA_XM_APORTES
+SCHEMA_XM_APORTES_MEDIA = ESQUEMA_XM_APORTES_MEDIA
+SCHEMA_XM_PRECIO_BOLSA_DIARIO = ESQUEMA_XM_PRECIO_BOLSA_DIARIO
+SCHEMA_XM_PRECIO_CONTRATO = ESQUEMA_XM_PRECIO_CONTRATO
 SCHEMA_XM_LISTADO_RECURSOS = ESQUEMA_XM_LISTADO_RECURSOS
 SCHEMA_IDEAM_PRECIPITACION = ESQUEMA_IDEAM_PRECIPITACION
 SCHEMA_IDEAM_TEMPERATURA = ESQUEMA_IDEAM_TEMPERATURA
@@ -256,6 +295,9 @@ ESQUEMAS_PLATA = {
     "xm_generacion_recurso": ESQUEMA_XM_GENERACION_RECURSO,
     "xm_embalses": ESQUEMA_XM_EMBALSES,
     "xm_aportes": ESQUEMA_XM_APORTES,
+    "xm_aportes_media": ESQUEMA_XM_APORTES_MEDIA,
+    "xm_precio_bolsa_diario": ESQUEMA_XM_PRECIO_BOLSA_DIARIO,
+    "xm_precio_contrato": ESQUEMA_XM_PRECIO_CONTRATO,
     "xm_listado_recursos": ESQUEMA_XM_LISTADO_RECURSOS,
     "ideam_precipitacion": ESQUEMA_IDEAM_PRECIPITACION,
     "ideam_temperatura": ESQUEMA_IDEAM_TEMPERATURA,

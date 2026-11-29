@@ -1,9 +1,9 @@
--- Dimension FECHA: una fila por dia calendario (2023-01-01 a 2026-12-31), con mes,
+-- Dimension FECHA: una fila por dia calendario (2015-01-01 a 2026-12-31), con mes,
 -- trimestre, dia de la semana y fase ENSO de la NOAA.
 -- Grano: un dia (fecha).
 
 with serie_dias as (
-    select cast(unnest(generate_series(date '2023-01-01', date '2026-12-31', interval '1 day')) as date) as fecha
+    select cast(unnest(generate_series(date '2015-01-01', date '2026-12-31', interval '1 day')) as date) as fecha
 ),
 noaa as (
     select

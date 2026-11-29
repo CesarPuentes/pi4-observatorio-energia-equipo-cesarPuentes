@@ -1,7 +1,7 @@
 # Reporte de Calidad de Datos – Capa Plata (`data/silver/`)
 
 > **Proyecto Integrado IV – Observatorio Energía y Clima Colombia (2026-2)**
-> Reporte generado automáticamente por el pipeline de transformación (`python -m src.transformar`). Total de reglas evaluadas: **24 reglas** validadas con **Pandera** (`src/quality/esquemas.py`).
+> Reporte generado automáticamente por el pipeline de transformación (`python -m src.transformar`). Total de reglas evaluadas: **25 reglas** validadas con **Pandera** (`src/quality/esquemas.py`).
 
 ---
 
@@ -14,7 +14,7 @@
 | **3. IDEAM (Socrata / SoQL)** | `ideam_precipitacion.parquet`, `ideam_temperatura.parquet`, `ideam_cuarentena.parquet` | 3 | 47,146 | 7 | ✅ `ESQUEMA_IDEAM_*` (2 esquemas) |
 | **4. NOAA (Índice ONI)** | `noaa_oni.parquet` | 2 | 920 | 0 | ✅ `ESQUEMA_NOAA_ONI` |
 | **5. DANE – DIVIPOLA (Fuente propia)** | `dane_divipola.parquet` | 2 | 1,122 | 0 | ✅ `ESQUEMA_DANE_DIVIPOLA` |
-| **Total Capa Plata** | **13 archivos Parquet** | **24** | **6,041,339** | **50** | **100 % esquemas aprobados** |
+| **Total Capa Plata** | **13 archivos Parquet** | **25** | **6,041,339** | **50** | **100 % esquemas aprobados** |
 
 ---
 
@@ -44,30 +44,31 @@
 | R13 | `xm_precio_bolsa` | Estructura ancha de 24 columnas horarias (`Hour01`..`Hour24`) almacenadas como texto (`str`) | Despivotar (`melt`) a una fila por `fecha` (`datetime64[ns]`) y `hora` (`1..24`, `int64`) con `precio_bolsa_cop_kwh` en `float64` | 1,004 filas x 24 columnas `str` | 24,096 filas horarias (`fecha`, `hora`) tipadas |
 | R14 | `xm_demanda` | Estructura ancha de 24 columnas horarias (`Hour01`..`Hour24`) almacenadas como texto (`str`) | Despivotar (`melt`) a una fila por `fecha` y `hora` (`1..24`) con `demanda_real_kwh` en `float64 > 0` | 1,004 filas x 24 columnas `str` | 24,096 filas horarias (`fecha`, `hora`) tipadas |
 | R15 | `xm_generacion_recurso` | Estructura ancha (`Hour01`..`Hour24` en texto) y 2.47 millones de celdas horarias vacías/nulas (plantas solares/térmicas en horas sin generación) | Despivotar a (`fecha`, `hora`, `codigo_recurso`), convertir a `float64` y filtrar celdas nulas o sin generación (`<= 0`) | 350,361 filas anchas (2,473,215 celdas horarias nulas) | 5,935,449 registros horarios válidos con 0 nulos |
-| R16 | `xm_embalses / xm_aportes` | Fechas y métricas hidrológicas (`PorcVoluUtilDiar` en fracción `0..1` y `AporEner`) almacenadas como texto (`str`) | Tipar `fecha` a `datetime64[ns]`, escalar `volumen_util_pct` a porcentaje `[0, 100]` (`float64`) y convertir `aportes_energia_kwh` a `float64 > 0` | 1,004 + 1,004 filas en texto y fracción `0..1` | 1,004 + 1,004 filas diarias tipadas y en escala porcentual `0..100 %` |
-| R17 | `xm_listado_recursos` | Registros duplicados en el catálogo (`5J8H`, `5PUN`), inconsistencia de mayúsculas (`Solar`/`SOLAR`, `Operacion`/`OPERACION`) y 10 códigos históricos de generación ausentes del corte actual | Eliminar duplicados por `codigo_recurso`, normalizar textos en mayúsculas e incorporar los recursos históricos (`estado = 'HISTORICO'`) para preservar integridad referencial | 2 duplicados, 6 tipos, 10 recursos huérfanos en generación | 0 duplicados, catálogo normalizado y 0 recursos huérfanos (2,501 plantas únicas) |
+| R16 | `xm_embalses / xm_aportes / xm_aportes_media` | Fechas y métricas hidrológicas (`PorcVoluUtilDiar` en fracción `0..1`, `AporEner` y `AporEnerMediHist`) almacenadas como texto (`str`) | Tipar `fecha` a `datetime64[ns]`, escalar `volumen_util_pct` a porcentaje `[0, 100]` (`float64`, 2015–2026) y convertir aportes a `float64 > 0` | 4,291 + 1,369 + 1,369 filas en texto y fracción `0..1` | 4,291 + 1,369 + 1,369 filas diarias tipadas y en escala porcentual `0..100 %` |
+| R17 | `xm_precio_bolsa_diario / xm_precio_contrato` | Series diarias de precios (`PPPrecBolsNaci` y `PrecPromCont` 2023–2026) en texto y 90 lecturas anómalas `< 50 COP/kWh` (`~0.04 COP/kWh`) en contratos abr–jun 2026 | Tipar `fecha` a `datetime64[ns]`, filtrar lecturas de contrato `< 50 COP/kWh` y validar rango con Pandera | 1,369 + 1,369 filas (90 anómalas en contratos) | 1,369 + 1,279 filas diarias tipadas en `float64` (0 anomalías) |
+| R18 | `xm_listado_recursos` | Registros duplicados en el catálogo (`5J8H`, `5PUN`), inconsistencia de mayúsculas (`Solar`/`SOLAR`, `Operacion`/`OPERACION`) y 10 códigos históricos de generación ausentes del corte actual | Eliminar duplicados por `codigo_recurso`, normalizar textos en mayúsculas e incorporar los recursos históricos (`estado = 'HISTORICO'`) para preservar integridad referencial | 2 duplicados, 6 tipos, 10 recursos huérfanos en generación | 0 duplicados, catálogo normalizado y 0 recursos huérfanos (2,501 plantas únicas) |
 
 ### 2.3 Fuente 3: IDEAM – Datos Hidrometeorológicos (`datos.gov.co`)
 
 | # | Tabla destino | Problema | Regla aplicada | Antes | Después |
 |---:|---|---|---|---|---|
-| R18 | `ideam_precipitacion` | Fechas con sufijo de hora (`2025-01-01T00:00:00.000`), métricas en texto (`str`) y nombres de municipio sin código DANE (`SAN VICENTE` vs. `SAN VICENTE FERRER`) | Convertir `fecha` a `datetime64[ns]`, `precipitacion_mm`/`latitud`/`longitud` a `float64`, `n_obs` a `int64` y cruzar cada estación con `dane_divipola` (`cod_mpio`) | 29,804 filas con tipos `str` y 50 municipios sin `cod_mpio` | 29,797 filas tipadas y 100% vinculadas a `cod_mpio` de Antioquia |
-| R19 | `ideam_precipitacion` | Valores extremos físicamente imposibles de precipitación diaria (`> 500 mm/día`, hasta `3,081.8 mm` por volcado acumulado de observaciones atrasadas) | Aislar en `data/silver/ideam_cuarentena.parquet` los registros con `precipitacion_mm > 500 mm` y validar rango `[0, 500]` con Pandera | 7 registros con precipitación diaria > 500 mm | 0 registros fuera de `[0, 500]` mm en `ideam_precipitacion` (7 en cuarentena) |
-| R20 | `ideam_temperatura` | Temperaturas (`temp_media_c`, `temp_min_c`, `temp_max_c`) como texto con hasta 16 decimales de precisión flotante y estaciones sin `cod_mpio` | Convertir `fecha` a `datetime64[ns]`, redondear temperaturas a 2 decimales (`float64`), validar rangos térmicos y asignar `cod_mpio` oficial DIVIPOLA | 17,349 filas en texto (`str`) sin código de municipio DANE | 17,349 filas tipadas (`float64`) con `cod_mpio` validado en 37 municipios |
+| R19 | `ideam_precipitacion` | Fechas con sufijo de hora (`2025-01-01T00:00:00.000`), métricas en texto (`str`) y nombres de municipio sin código DANE (`SAN VICENTE` vs. `SAN VICENTE FERRER`) | Convertir `fecha` a `datetime64[ns]`, `precipitacion_mm`/`latitud`/`longitud` a `float64`, `n_obs` a `int64` y cruzar cada estación con `dane_divipola` (`cod_mpio`) | 29,804 filas con tipos `str` y 50 municipios sin `cod_mpio` | 29,797 filas tipadas y 100% vinculadas a `cod_mpio` de Antioquia |
+| R20 | `ideam_precipitacion` | Valores extremos físicamente imposibles de precipitación diaria (`> 500 mm/día`, hasta `3,081.8 mm` por volcado acumulado de observaciones atrasadas) | Aislar en `data/silver/ideam_cuarentena.parquet` los registros con `precipitacion_mm > 500 mm` y validar rango `[0, 500]` con Pandera | 7 registros con precipitación diaria > 500 mm | 0 registros fuera de `[0, 500]` mm en `ideam_precipitacion` (7 en cuarentena) |
+| R21 | `ideam_temperatura` | Temperaturas (`temp_media_c`, `temp_min_c`, `temp_max_c`) como texto con hasta 16 decimales de precisión flotante y estaciones sin `cod_mpio` | Convertir `fecha` a `datetime64[ns]`, redondear temperaturas a 2 decimales (`float64`), validar rangos térmicos y asignar `cod_mpio` oficial DIVIPOLA | 17,349 filas en texto (`str`) sin código de municipio DANE | 17,349 filas tipadas (`float64`) con `cod_mpio` validado en 37 municipios |
 
 ### 2.4 Fuente 4: NOAA – Índice Oceánico El Niño (`ONI`)
 
 | # | Tabla destino | Problema | Regla aplicada | Antes | Después |
 |---:|---|---|---|---|---|
-| R21 | `noaa_oni` | Serie en trimestres móviles (`DJF`, `JFM`, …, `JAS`) y valores de temperatura/anomalía (`TOTAL`, `ANOM`) como texto (`str`) | Asignar cada trimestre móvil a su mes central (`DJF` → `1`, …, `NDJ` → `12`), construir `periodo` (`AAAA-MM`) y `fecha` (`YYYY-MM-01`) y convertir `total_c` y `oni` a `float` | 920 trimestres móviles en texto sin fecha calendario | 920 meses únicos con `periodo` (`AAAA-MM`), `fecha` y `oni` numérico |
-| R22 | `noaa_oni` | Ausencia de clasificación categórica de la fase del fenómeno ENSO | Agregar `fase_enso`: `'El Niño'` si `oni >= 0.5`, `'La Niña'` si `oni <= -0.5` y `'Neutral'` en los demás casos | 0 filas con fase ENSO clasificada | 920 meses clasificados (El Niño: 234, La Niña: 238, Neutral: 448) |
+| R22 | `noaa_oni` | Serie en trimestres móviles (`DJF`, `JFM`, …, `JAS`) y valores de temperatura/anomalía (`TOTAL`, `ANOM`) como texto (`str`) | Asignar cada trimestre móvil a su mes central (`DJF` → `1`, …, `NDJ` → `12`), construir `periodo` (`AAAA-MM`) y `fecha` (`YYYY-MM-01`) y convertir `total_c` y `oni` a `float` | 920 trimestres móviles en texto sin fecha calendario | 920 meses únicos con `periodo` (`AAAA-MM`), `fecha` y `oni` numérico |
+| R23 | `noaa_oni` | Ausencia de clasificación categórica de la fase del fenómeno ENSO | Agregar `fase_enso`: `'El Niño'` si `oni >= 0.5`, `'La Niña'` si `oni <= -0.5` y `'Neutral'` en los demás casos | 0 filas con fase ENSO clasificada | 920 meses clasificados (El Niño: 234, La Niña: 238, Neutral: 448) |
 
 ### 2.5 Fuente 5 (Propia): DANE – Catálogo Oficial `DIVIPOLA`
 
 | # | Tabla destino | Problema | Regla aplicada | Antes | Después |
 |---:|---|---|---|---|---|
-| R23 | `dane_divipola` | Coordenadas geográficas (`latitud` y `longitud`) almacenadas como texto con coma decimal (`,`) en lugar de punto (`.`) | Reemplazar `,` por `.` y convertir `latitud` y `longitud` a `float`, validando rangos de Colombia (`latitud` en [-5, 14], `longitud` en [-82, -66]) | 1,122 lat / 1,122 lon con coma decimal (`str`) | 0 con coma decimal (`float` válido en las 1,122 filas) |
-| R24 | `dane_divipola` | Estandarización de códigos DANE (`cod_dpto`, `cod_mpio`), nombres oficiales y verificación de unicidad de `cod_mpio` | Formatear `cod_dpto` a 2 dígitos y `cod_mpio` a 5 dígitos, normalizar nombres en mayúsculas y garantizar llave única `cod_mpio` | 1,122 filas (0 duplicados) | 1,122 municipios únicos validados con Pandera |
+| R24 | `dane_divipola` | Coordenadas geográficas (`latitud` y `longitud`) almacenadas como texto con coma decimal (`,`) en lugar de punto (`.`) | Reemplazar `,` por `.` y convertir `latitud` y `longitud` a `float`, validando rangos de Colombia (`latitud` en [-5, 14], `longitud` en [-82, -66]) | 1,122 lat / 1,122 lon con coma decimal (`str`) | 0 con coma decimal (`float` válido en las 1,122 filas) |
+| R25 | `dane_divipola` | Estandarización de códigos DANE (`cod_dpto`, `cod_mpio`), nombres oficiales y verificación de unicidad de `cod_mpio` | Formatear `cod_dpto` a 2 dígitos y `cod_mpio` a 5 dígitos, normalizar nombres en mayúsculas y garantizar llave única `cod_mpio` | 1,122 filas (0 duplicados) | 1,122 municipios únicos validados con Pandera |
 
 ---
 

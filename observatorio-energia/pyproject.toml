@@ -1,7 +1,7 @@
 [project]
 name = "observatorio-energia"
-version = "0.2.0"
-description = "Observatorio Energia y Clima Colombia - Capas Bronce, Plata y Oro (EA2)"
+version = "1.0.0"
+description = "Observatorio Energia y Clima Colombia - Pipeline Automatizado, Dashboard e Informe Final (EA3)"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
@@ -14,6 +14,8 @@ dependencies = [
     "dbt-core>=1.8",
     "dbt-duckdb>=1.8",
     "pytest>=8.0",
+    "streamlit>=1.40",
+    "python-dotenv>=1.0",
 ]
 
 [tool.pytest.ini_options]

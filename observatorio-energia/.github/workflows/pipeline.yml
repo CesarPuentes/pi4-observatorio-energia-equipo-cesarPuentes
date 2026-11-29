@@ -1,0 +1,69 @@
+# Workflow de GitHub Actions: ejecuta el pipeline completo en una maquina de GitHub.
+# Es un archivo YAML: no se ejecuta en el computador; GitHub lo lee y sigue los pasos.
+# Cada linea es "nombre: valor"; lo que tiene 2 espacios mas pertenece a la linea de arriba.
+
+name: pipeline-observatorio
+
+on:
+  schedule:
+    # "0 11 * * *" = minuto 0, hora 11 UTC, todos los dias. 11:00 UTC = 6:00 a. m. en Colombia
+    - cron: "0 11 * * *"
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pipeline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Descargar el repositorio
+        uses: actions/checkout@v4
+
+      - name: Instalar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Instalar librerias
+        run: pip install -r requirements.txt
+
+      - name: Capa bronce (extraccion)
+        run: python -m src.pipeline
+
+      - name: Capa plata (limpieza y pandera)
+        run: python -m src.transformar --solo-plata
+
+      - name: Capa oro (dbt build)
+        run: dbt build --project-dir dbt --profiles-dir dbt
+
+      - name: Pruebas (pytest)
+        run: python -m pytest -v
+
+      - name: Exportar la capa oro
+        run: python -m src.exportar_oro
+
+      - name: Publicar la capa oro
+        uses: actions/upload-artifact@v4
+        with:
+          name: capa-oro
+          path: data/gold/
+          retention-days: 7
+
+      - name: Documentacion de dbt
+        run: dbt docs generate --static --project-dir dbt --profiles-dir dbt
+
+      - name: Publicar la documentacion de dbt
+        uses: actions/upload-artifact@v4
+        with:
+          name: documentacion-dbt
+          path: dbt/target/static_index.html
+          retention-days: 7
+
+      - name: Resumen de la capa oro
+        run: python -m src.resumen_actions

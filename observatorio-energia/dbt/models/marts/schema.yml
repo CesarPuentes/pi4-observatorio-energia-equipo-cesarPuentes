@@ -240,3 +240,83 @@ models:
               arguments:
                 to: ref('dim_municipio')
                 field: municipio_id
+
+  # ---------------------------------------------------------------------------
+  # TABLAS DE HECHOS PARA EL DASHBOARD Y PREGUNTA PROPIA (Evidencia 3)
+  # ---------------------------------------------------------------------------
+  - name: fact_mercado_mensual
+    description: "Grano: 1 fila por mes calendario (mes_id = AAAAMM / mes = AAAA-MM-01) desde enero de 2015 hasta septiembre de 2026, con embalses (%), aportes (% de la media historica y GWh/dia), precio de bolsa, precio de contrato, indice ONI y fase ENSO."
+    columns:
+      - name: mes_id
+        data_tests: [unique, not_null]
+      - name: mes
+        data_tests:
+          - unique
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_fecha')
+                field: fecha
+      - name: embalses_pct
+        data_tests: [not_null]
+      - name: fase_enso
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["El Niño", "La Niña", "Neutral"]
+
+  - name: fact_generacion_mensual
+    description: "Grano: 1 fila por mes calendario (mes) y tecnologia de generacion (tipo: HIDRAULICA, TERMICA, SOLAR, EOLICA, COGENERADOR), con la energia generada en GWh y su porcentaje de participacion mensual."
+    columns:
+      - name: generacion_mensual_id
+        data_tests: [unique, not_null]
+      - name: mes
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_fecha')
+                field: fecha
+      - name: tipo
+        data_tests: [not_null]
+      - name: energia_gwh
+        data_tests: [not_null]
+      - name: participacion_pct
+        data_tests: [not_null]
+      - name: fase_enso
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["El Niño", "La Niña", "Neutral"]
+
+  - name: fact_clima_ventas_mensual
+    description: "Grano: 1 fila por mes calendario (mes_id) y municipio de Antioquia (municipio_id / cod_mpio), integrando lluvia y temperatura del IDEAM, codigo DANE DIVIPOLA, ventas y exposicion a bolsa de EnerAndes, precios de XM y fase ENSO de NOAA."
+    columns:
+      - name: clima_ventas_id
+        data_tests: [unique, not_null]
+      - name: mes_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_mes')
+                field: mes_id
+      - name: municipio_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_municipio')
+                field: municipio_id
+      - name: energia_total_gwh
+        data_tests: [not_null]
+      - name: pct_exposicion_bolsa
+        data_tests: [not_null]
+      - name: fase_enso
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["El Niño", "La Niña", "Neutral"]
